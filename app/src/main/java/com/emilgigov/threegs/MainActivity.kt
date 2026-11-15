@@ -218,6 +218,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         processor = PhotoProcessor(applicationContext)
         camera.setFlash(flash)
         applyFormat()
+        developSamples()
         camera.videoFps = fps
         viewfinder.look = Looks.all[lookIndex]
         viewfinder.onSurfaceTexture = { st ->
@@ -519,6 +520,21 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
                     Toast.makeText(this, "RAW is not available on this phone, using the camera JPEG", Toast.LENGTH_LONG).show()
                 }
                 showResult(result)
+            }
+        }
+    }
+
+    /**
+     * Debug builds only: `am start ... --es develop <jpeg in the app's files dir>` runs that picture
+     * through every look and saves the results, which is how the README samples are made.
+     */
+    private fun developSamples() {
+        val name = intent?.getStringExtra("develop") ?: return
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        val bytes = runCatching { java.io.File(filesDir, name).readBytes() }.getOrNull() ?: return
+        Looks.all.forEach { look ->
+            processor.develop(CameraController.Shot(bytes, false, 0), look, look.ratio ?: 1.5f, 24, null) { result ->
+                android.util.Log.i("3GS", "sample ${look.name} ${result.uri}")
             }
         }
     }

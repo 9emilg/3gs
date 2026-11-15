@@ -7,11 +7,9 @@ You see it in the viewfinder, you press the button, that is the photo.
 
 <p align="center"><b><a href="https://github.com/9emilg/3gs/releases/latest/download/3GS.apk">Download the latest APK</a></b> · Android 11+ · <a href="https://github.com/9emilg/3gs/releases">all releases</a></p>
 
-<p align="center"><img src="docs/screens.png" alt="Viewfinder and the look list" width="560"></p>
-
 ## Looks
 
-Hold the name of the look for the list. Tap it to go back to Clean.
+One photo, eight ways. Hold the name of the look for the list, tap it to go back to Clean.
 
 <table>
 <tr>
