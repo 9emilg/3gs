@@ -27,8 +27,6 @@ object LockScreenShortcut {
             if (shortcut.optString("tag") != "CAMERA_CAPTURE" || shortcut.optString("targetPackage") == context.packageName) return
             shortcut.put("targetPackage", context.packageName)
             shortcut.put("targetClass", MainActivity::class.java.name)
-            // An overlay entry is used as stored; anything else is rebuilt from the camera app at boot.
-            shortcut.put("isOverlay", true)
             Settings.Secure.putString(context.contentResolver, KEY, shortcut.toString())
         } catch (e: Exception) {
             Log.w("3GS", "could not update the lock-screen shortcut", e)
@@ -38,12 +36,15 @@ object LockScreenShortcut {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
         val pending = goAsync()
         Thread {
+            // The lock screen rebuilds the shortcut while it starts, and can still be doing so now.
+            // A receiver gets about ten seconds, so: now, and twice more inside that.
             LockScreenShortcut.apply(context)
-            // The lock screen can still be finishing its own start-up at this point.
-            Thread.sleep(8000)
+            Thread.sleep(4000)
+            LockScreenShortcut.apply(context)
+            Thread.sleep(4000)
             LockScreenShortcut.apply(context)
             pending.finish()
         }.start()
