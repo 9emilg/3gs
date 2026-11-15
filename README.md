@@ -2,6 +2,16 @@
 
 A minimal film-look camera for the Xiaomi 17T Pro. Pick a look, see it live in the viewfinder, and every photo comes out graded. Photo, video and a Pro mode with manual controls.
 
+## Install
+
+Download the APK from the [latest release](https://github.com/9emilg/3gs/releases/latest) and open it on the phone. Android 11 or newer.
+
+Built for and used daily on the Xiaomi 17T Pro. On other phones it has only been run on the Android emulator so far:
+
+- Lenses: every rear lens the phone exposes to third-party apps shows up in the lens row. Some phones keep the tele or ultrawide to their own camera app.
+- RAW: where a lens gives no sensor frames, or the frame cannot be developed, the camera's own JPEG gets the look instead and the format label says JPEG.
+- The lock-screen shortcut helper in `tools/` is for HyperOS only.
+
 ## How it works
 
 - Camera2, no CameraX. Xiaomi only lists the logical back camera (0) and the front camera (1), but the physical rear lenses behind camera 0 (2 = main, 3 = ultrawide, 4 = tele) can be opened directly by id. 3GS opens them directly, so 0.6, 1 and 5 are real sensors. If a direct open is ever refused, the lens falls back to camera 0 at the matching zoom ratio.
@@ -26,7 +36,9 @@ A minimal film-look camera for the Xiaomi 17T Pro. Pick a look, see it live in t
 
 ```
 JAVA_HOME="C:\Program Files\Microsoft\jdk-21.0.12.101-hotspot" ./gradlew.bat assembleDebug
-adb install -r app/build/outputs/apk/debug/3GS-0.6.0-debug.apk
+adb install -r app/build/outputs/apk/debug/3GS-0.6.1-debug.apk
 ```
+
+`assembleRelease` signs with the key named in `keystore.properties` (not in the repository: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without that file the release build is unsigned.
 
 Looks are defined in `Looks.kt`.

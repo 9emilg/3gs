@@ -36,8 +36,8 @@ object Frames {
     }
 
     /**
-     * 35mm negative as a scanner sees it: black rebate, rounded frame corners, backlit sprocket holes
-     * and orange edge print. Measurements follow the 24x36 mm frame on 35 mm stock.
+     * 35mm negative strip: black rebate, rounded frame corners and orange edge print under the
+     * frame. No sprocket holes. Sized against the 24x36 mm frame.
      */
     private fun film(photo: Bitmap, frameNumber: Int): Bitmap {
         val portrait = photo.height > photo.width
@@ -45,7 +45,7 @@ object Frames {
         val w = src.width.toFloat()
         val h = src.height.toFloat()
         val mm = h / 24f
-        val margin = 5.5f * mm
+        val margin = 2.6f * mm
         val extend = 2.5f * mm
         val out = Bitmap.createBitmap((w + 2 * extend).toInt(), (h + 2 * margin).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -57,26 +57,13 @@ object Frames {
         c.drawBitmap(src, extend, margin, null)
         c.restore()
 
-        val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(232, 226, 214) }
-        val holeW = 1.98f * mm
-        val holeH = 2.79f * mm
-        val pitch = 4.75f * mm
-        val yTop = 1.1f * mm
-        val yBottom = out.height - 1.1f * mm - holeH
-        var x = (pitch - holeW) / 2f - pitch * 0.3f
-        while (x < out.width) {
-            c.drawRoundRect(x, yTop, x + holeW, yTop + holeH, 0.4f * mm, 0.4f * mm, hole)
-            c.drawRoundRect(x, yBottom, x + holeW, yBottom + holeH, 0.4f * mm, 0.4f * mm, hole)
-            x += pitch
-        }
-
         val print = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(224, 122, 42)
             textSize = 1.25f * mm
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             letterSpacing = 0.08f
         }
-        val baseline = margin + h + (yBottom - margin - h) / 2f + print.textSize * 0.36f
+        val baseline = margin + h + margin / 2f + print.textSize * 0.36f
         c.drawText("3GS 400", extend + 3f * mm, baseline, print)
         c.drawText(frameNumber.toString(), out.width / 2f - 1.5f * mm, baseline, print)
         val tri = Path().apply {

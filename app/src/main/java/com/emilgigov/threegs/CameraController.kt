@@ -90,6 +90,8 @@ class CameraController(context: Context, private val listener: Listener) {
         val awbModes: IntArray,
         /** Closest focus in dioptres; 0 means the lens has fixed focus. */
         val minFocus: Float,
+        /** This lens can hand over sensor frames. Without it only the camera's JPEG is available. */
+        val hasRaw: Boolean,
     )
 
     /** Pro settings; null means the camera decides. */
@@ -167,7 +169,20 @@ class CameraController(context: Context, private val listener: Listener) {
             }.sortedBy { equivalentFocal(it.second) }
             if (physical.isEmpty() || !direct) {
                 if (physical.isEmpty()) {
-                    out += Lens("1", backId, false, 1f, logicalMax, 1f)
+                    // No lenses behind the main camera. Some phones list their other rear cameras
+                    // as cameras of their own instead; each of those becomes a lens.
+                    val backs = ids.filter { facing(it) == CameraCharacteristics.LENS_FACING_BACK }
+                        .mapNotNull { id -> runCatching { id to manager.getCameraCharacteristics(id) }.getOrNull() }
+                        .map { (id, c) -> Triple(id, equivalentFocal(c) / mainEq, c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.upper ?: 1f) }
+                        .sortedBy { it.second }
+                    val seen = HashSet<String>()
+                    for ((id, ratio, max) in backs) {
+                        // Two cameras with the same view are the same lens listed twice; the main one wins.
+                        if (id != backId && abs(ratio - 1f) < 0.08f) continue
+                        if (!seen.add(label(ratio))) continue
+                        out += Lens(label(ratio), id, false, 1f, max, ratio)
+                    }
+                    if (out.isEmpty()) out += Lens("1", backId, false, 1f, logicalMax, 1f)
                 } else {
                     val minZoom = logical.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.lower ?: 1f
                     for ((_, c) in physical) {
@@ -358,6 +373,7 @@ class CameraController(context: Context, private val listener: Listener) {
             exposureRange = (exposure?.lower ?: 100_000L)..(exposure?.upper ?: 1_000_000_000L),
             awbModes = c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: intArrayOf(),
             minFocus = if (canAutoFocus()) c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f else 0f,
+            hasRaw = rawReader != null,
         )
     }
 

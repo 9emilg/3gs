@@ -36,7 +36,8 @@ import kotlin.random.Random
  */
 class PhotoProcessor(private val context: Context) {
 
-    class Result(val uri: Uri?, val thumbnail: Bitmap?)
+    /** [rawFailed]: the sensor frame could not be developed on this phone and the camera's JPEG was used. */
+    class Result(val uri: Uri?, val thumbnail: Bitmap?, val rawFailed: Boolean = false)
 
     private val executor = Executors.newSingleThreadExecutor()
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -66,7 +67,14 @@ class PhotoProcessor(private val context: Context) {
                 developRawNow(raw, look, frameRatio, frameNumber)
             } catch (t: Throwable) {
                 Log.e(TAG, "raw develop failed", t)
-                Result(writeDng(raw), null)
+                val reference = raw.reference
+                val fallback = if (reference == null) null else try {
+                    developNow(CameraController.Shot(reference, raw.front, raw.orientation), look, frameRatio, frameNumber, null)
+                } catch (t2: Throwable) {
+                    Log.e(TAG, "reference develop failed", t2)
+                    null
+                }
+                if (fallback?.uri != null) Result(fallback.uri, fallback.thumbnail, rawFailed = true) else Result(writeDng(raw), null, rawFailed = true)
             }
             onDone(result)
         }

@@ -8,3 +8,5 @@ app/build/
 /captures
 .kotlin/
 *.apk
+keystore.properties
+*.jks

@@ -139,6 +139,11 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
 
     private var topInset = 0
 
+    /** The open lens gives sensor frames, and this phone has managed to develop them. */
+    private var lensHasRaw = true
+    private var rawDevelops = true
+    private val rawUsable get() = lensHasRaw && rawDevelops
+
     /** Height of the label strip under the status bar; it shrinks when the picture needs the room. */
     private var topBarContent = 0
     private var fpsOptions = listOf(24, 30)
@@ -275,6 +280,10 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         }
         setupLookLabel()
         rawLabel.setOnClickListener {
+            if (!lensHasRaw) {
+                showHud("This lens only gives JPEG")
+                return@setOnClickListener
+            }
             format = Format.entries[(format.ordinal + 1) % Format.entries.size]
             prefs.edit().putInt("format", format.ordinal).apply()
             applyFormat()
@@ -420,6 +429,8 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         evRange = info.evRange
         evStep = info.evStep
         hasFlash = info.hasFlash
+        lensHasRaw = info.hasRaw
+        applyFormat()
         if (lenses.none { it == info.lens }) {
             // The camera fell back to the logical camera; the lens list changed with it.
             lenses = camera.lenses()
@@ -500,6 +511,13 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         processor.developRaw(raw, look, shotRatio, frameNumber) { result ->
             runOnUiThread {
                 shotDone()
+                if (result.rawFailed && rawDevelops) {
+                    // Not every sensor or GPU can be developed here; from now on the camera's JPEG gets the look.
+                    rawDevelops = false
+                    applyFormat()
+                    updateLabels()
+                    Toast.makeText(this, "RAW is not available on this phone, using the camera JPEG", Toast.LENGTH_LONG).show()
+                }
                 showResult(result)
             }
         }
@@ -572,7 +590,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
     }
 
     private fun applyFormat() {
-        val developsRaw = captureRequest == null && format != Format.JPEG
+        val developsRaw = captureRequest == null && format != Format.JPEG && (rawUsable || (format == Format.DNG && lensHasRaw))
         camera.saveRaw = developsRaw
         camera.saveJpeg = !developsRaw
         camera.rawReference = developsRaw && format == Format.RAW
@@ -812,14 +830,16 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
             aspectLabel.alpha = 1f
         }
         rawLabel.visibility = if (videoMode || captureRequest != null) View.GONE else View.VISIBLE
-        rawLabel.text = format.label
+        val formatWorks = rawUsable || (format == Format.DNG && lensHasRaw)
+        rawLabel.text = if (formatWorks) format.label else Format.JPEG.label
+        rawLabel.alpha = if (lensHasRaw) 1f else 0.35f
         modePhoto.setTextColor(getColor(if (mode == Mode.PHOTO) R.color.paper else R.color.paper_dim))
         modeVideo.setTextColor(getColor(if (mode == Mode.VIDEO) R.color.paper else R.color.paper_dim))
         modePro.setTextColor(getColor(if (mode == Mode.PRO) R.color.paper else R.color.paper_dim))
         shutter.setBackgroundResource(if (videoMode) R.drawable.shutter_video else R.drawable.shutter)
         lookLabel.text = Looks.all[lookIndex].name
         lookLabel.setTextColor(getColor(R.color.paper))
-        rawLabel.setTextColor(getColor(if (format != Format.JPEG) R.color.amber else R.color.paper_dim))
+        rawLabel.setTextColor(getColor(if (format != Format.JPEG && formatWorks) R.color.amber else R.color.paper_dim))
         fitTopLabels()
     }
 
