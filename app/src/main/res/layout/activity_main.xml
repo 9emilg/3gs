@@ -46,7 +46,7 @@
         <LinearLayout
             android:id="@+id/lensRow"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="38dp"
             android:layout_gravity="bottom|center_horizontal"
             android:layout_marginBottom="16dp"
             android:background="@drawable/lens_bar"
@@ -54,6 +54,35 @@
             android:orientation="horizontal"
             android:paddingStart="4dp"
             android:paddingEnd="4dp" />
+
+        <com.emilgigov.threegs.DialView
+            android:id="@+id/dial"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="68dp"
+            android:background="@drawable/lens_bar"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/proRow"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/lens_bar"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+
+        <com.emilgigov.threegs.EvBarView
+            android:id="@+id/evBar"
+            android:layout_width="44dp"
+            android:layout_height="180dp"
+            android:alpha="0" />
 
         <LinearLayout
             android:id="@+id/lookPicker"
@@ -83,7 +112,9 @@
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="78dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center"
         android:orientation="horizontal">
 
@@ -101,14 +132,13 @@
 
         <TextView
             android:id="@+id/raw"
-            style="@style/TopLabel"
-            android:text="RAW" />
+            style="@style/TopLabel" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/recTimer"
         android:layout_width="wrap_content"
-        android:layout_height="56dp"
+        android:layout_height="78dp"
         android:layout_gravity="top|center_horizontal"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
@@ -124,12 +154,12 @@
         android:layout_gravity="bottom"
         android:background="@color/ink"
         android:orientation="vertical"
-        android:paddingTop="10dp">
+        android:paddingTop="4dp">
 
         <LinearLayout
             android:id="@+id/modeRow"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="32dp"
             android:layout_gravity="center_horizontal"
             android:gravity="center"
             android:orientation="horizontal">
@@ -143,29 +173,44 @@
                 android:id="@+id/modeVideo"
                 style="@style/TopLabel"
                 android:text="Video" />
+
+            <TextView
+                android:id="@+id/modePro"
+                style="@style/TopLabel"
+                android:text="Pro" />
         </LinearLayout>
 
+        <!-- The shutter has a wide pad around it and clear space above, so a near miss still takes
+             the picture instead of landing on a mode label. -->
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="96dp"
-            android:layout_marginBottom="20dp"
+            android:layout_height="100dp"
+            android:layout_marginBottom="6dp"
             android:paddingStart="34dp"
             android:paddingEnd="34dp">
+
+            <View
+                android:id="@+id/shutterPad"
+                android:layout_width="150dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="center" />
 
             <ImageView
                 android:id="@+id/thumb"
                 android:layout_width="52dp"
                 android:layout_height="52dp"
-                android:layout_gravity="start|center_vertical"
+                android:layout_gravity="start|bottom"
+                android:layout_marginBottom="17dp"
                 android:background="@drawable/thumb_frame"
                 android:contentDescription="Last photo"
                 android:scaleType="centerCrop" />
 
             <View
                 android:id="@+id/shutter"
-                android:layout_width="78dp"
-                android:layout_height="78dp"
-                android:layout_gravity="center"
+                android:layout_width="74dp"
+                android:layout_height="74dp"
+                android:layout_gravity="center_horizontal|bottom"
+                android:layout_marginBottom="6dp"
                 android:background="@drawable/shutter"
                 android:contentDescription="Shutter" />
 
@@ -173,7 +218,8 @@
                 android:id="@+id/flip"
                 android:layout_width="52dp"
                 android:layout_height="52dp"
-                android:layout_gravity="end|center_vertical"
+                android:layout_gravity="end|bottom"
+                android:layout_marginBottom="17dp"
                 android:contentDescription="Switch camera"
                 android:padding="12dp"
                 android:src="@drawable/ic_flip" />

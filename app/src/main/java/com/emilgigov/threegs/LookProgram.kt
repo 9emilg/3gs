@@ -69,9 +69,6 @@ class LookProgram(private val external: Boolean) {
         GLES30.glUniform1f(u("uHalation"), look.halation)
         GLES30.glUniform1f(u("uHalRadius"), 0.006f)
         GLES30.glUniform1f(u("uVignette"), look.vignette)
-        GLES30.glUniform1f(u("uSoft"), look.softness)
-        GLES30.glUniform1f(u("uSharpen"), look.sharpen)
-        GLES30.glUniform3fv(u("uVigTint"), 1, look.vignetteTint, 0)
 
         GLES30.glEnableVertexAttribArray(aPos)
         GLES30.glVertexAttribPointer(aPos, 2, GLES30.GL_FLOAT, false, 0, quad)
@@ -140,9 +137,6 @@ uniform float uHighCap;
 uniform float uHalation;
 uniform float uHalRadius;
 uniform float uVignette;
-uniform float uSoft;
-uniform float uSharpen;
-uniform vec3 uVigTint;
 in vec2 vPos;
 out vec4 outColor;
 
@@ -179,16 +173,6 @@ float grainAt(vec2 px, float o) {
 
 void main() {
     vec3 c = sampleAt(vPos);
-    if (uSoft > 0.0) {
-        vec2 o = vec2(uSoft / uAspect, uSoft);
-        c = c * 0.36 + (sampleAt(vPos + o) + sampleAt(vPos - o) + sampleAt(vPos + vec2(o.x, -o.y)) + sampleAt(vPos + vec2(-o.x, o.y))) * 0.16;
-        if (uSharpen > 0.0) {
-            // Unsharp mask with a wide radius over already-soft detail: bright and dark halos on edges.
-            vec2 w = o * 3.0;
-            vec3 b = (sampleAt(vPos + vec2(w.x, 0.0)) + sampleAt(vPos - vec2(w.x, 0.0)) + sampleAt(vPos + vec2(0.0, w.y)) + sampleAt(vPos - vec2(0.0, w.y))) * 0.25;
-            c += uSharpen * (c - b);
-        }
-    }
 
     // Halation: bright areas bleed a warm red glow into their surroundings.
     if (uHalation > 0.0) {
@@ -214,7 +198,7 @@ void main() {
 
     vec2 d = (vPos - 0.5) * vec2(uAspect, 1.0);
     float r2 = dot(d, d) / (0.25 * (uAspect * uAspect + 1.0));
-    c *= 1.0 - uVignette * smoothstep(0.12, 1.0, r2) * uVigTint;
+    c *= 1.0 - uVignette * smoothstep(0.12, 1.0, r2);
 
     if (uGrainAmt > 0.0) {
         vec2 px = vPos * uFramePx;

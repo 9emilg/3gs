@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.DngCreator
 import android.net.Uri
 import android.opengl.EGL14
@@ -14,8 +15,10 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -40,6 +43,7 @@ class PhotoProcessor(private val context: Context) {
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program: LookProgram? = null
+    private var rawDeveloper: RawDeveloper? = null
     private var maxTexture = 4096
 
     /** [frameRatio] is long side over short side of the wanted frame (1.5 for 3:2, 4/3 for 4:3). */
@@ -55,28 +59,58 @@ class PhotoProcessor(private val context: Context) {
         }
     }
 
-    fun saveRaw(raw: CameraController.RawShot, onDone: (Uri?) -> Unit) {
+    /** Develops a sensor frame with the look into one JPEG. If that fails the frame is kept as a DNG. */
+    fun developRaw(raw: CameraController.RawShot, look: Look, frameRatio: Float, frameNumber: Int, onDone: (Result) -> Unit) {
         executor.execute {
-            var uri: Uri? = null
-            try {
-                val name = "3GS_${stamp()}.dng"
-                uri = insert(name, "image/x-adobe-dng")
-                context.contentResolver.openOutputStream(uri!!)!!.use { out ->
-                    DngCreator(raw.characteristics, raw.result).use { dng ->
-                        dng.setOrientation(exifOrientation(raw.orientation))
-                        dng.writeImage(out, raw.image)
-                    }
-                }
-                publish(uri)
+            val result = try {
+                developRawNow(raw, look, frameRatio, frameNumber)
             } catch (t: Throwable) {
-                Log.e(TAG, "raw save failed", t)
-                uri?.let { context.contentResolver.delete(it, null, null) }
-                uri = null
-            } finally {
-                raw.image.close()
+                Log.e(TAG, "raw develop failed", t)
+                Result(writeDng(raw), null)
             }
-            onDone(uri)
+            onDone(result)
         }
+    }
+
+    /** Saves the untouched sensor frame. */
+    fun saveDng(raw: CameraController.RawShot, onDone: (Uri?) -> Unit) {
+        executor.execute { onDone(writeDng(raw)) }
+    }
+
+    private fun writeDng(raw: CameraController.RawShot): Uri? {
+        var uri: Uri? = null
+        try {
+            uri = insert("3GS_${stamp()}.dng", "image/x-adobe-dng")
+            context.contentResolver.openOutputStream(uri)!!.use { out ->
+                DngCreator(raw.characteristics, raw.result).use { dng ->
+                    dng.setOrientation(exifOrientation(raw.orientation))
+                    raw.data.position(0)
+                    dng.writeByteBuffer(out, Size(raw.width, raw.height), raw.data, 0)
+                }
+            }
+            publish(uri)
+            return uri
+        } catch (t: Throwable) {
+            Log.e(TAG, "dng save failed", t)
+            uri?.let { context.contentResolver.delete(it, null, null) }
+            return null
+        }
+    }
+
+    private fun developRawNow(raw: CameraController.RawShot, look: Look, frameRatio: Float, frameNumber: Int): Result {
+        ensureGl()
+        // Debug builds keep the last brightness reference so the two can be compared side by side.
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            raw.reference?.let { File(context.cacheDir, "reference.jpg").writeBytes(it) }
+        }
+        val developer = rawDeveloper ?: RawDeveloper().also { rawDeveloper = it }
+        val frame = developer.develop(raw)
+        val m = Matrix().apply {
+            postRotate(raw.orientation.toFloat())
+            if (raw.front) postScale(-1f, 1f)
+        }
+        val upright = if (m.isIdentity) frame else Bitmap.createBitmap(frame, 0, 0, frame.width, frame.height, m, true).also { frame.recycle() }
+        return finish(upright, look, frameRatio, frameNumber, null) { exif -> writeExif(raw, exif) }
     }
 
     private fun developNow(shot: CameraController.Shot, look: Look, frameRatio: Float, frameNumber: Int, target: Uri?): Result {
@@ -95,8 +129,12 @@ class PhotoProcessor(private val context: Context) {
         }
         if (shot.front) m.postScale(-1f, 1f)
 
-        // Centre crop to the frame ratio, in the upright orientation.
         val upright = if (m.isIdentity) decoded else Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true).also { decoded.recycle() }
+        return finish(upright, look, frameRatio, frameNumber, target) { copyExif(exif, it) }
+    }
+
+    /** Crops an upright picture to the frame, applies the look and print frame, and saves it. */
+    private fun finish(upright: Bitmap, look: Look, frameRatio: Float, frameNumber: Int, target: Uri?, tagExif: (ExifInterface) -> Unit): Result {
         val landscape = upright.width >= upright.height
         val long = if (landscape) upright.width else upright.height
         val short = if (landscape) upright.height else upright.width
@@ -111,29 +149,15 @@ class PhotoProcessor(private val context: Context) {
         val src = if (w == upright.width && h == upright.height) upright
         else Bitmap.createBitmap(upright, (upright.width - w) / 2, (upright.height - h) / 2, w, h).also { upright.recycle() }
 
-        // Low-fi looks develop at their own small size, so their grain and blur scale with it.
-        var sized = src
-        look.detailLongSide?.let { side ->
-            val scale = side.toFloat() / maxOf(sized.width, sized.height)
-            if (scale < 1f) sized = Bitmap.createScaledBitmap(sized, (sized.width * scale).toInt(), (sized.height * scale).toInt(), true).also { src.recycle() }
-        }
-        look.photoLongSide?.let { side ->
-            val scale = side.toFloat() / maxOf(sized.width, sized.height)
-            if (scale != 1f) {
-                val prev = sized
-                sized = Bitmap.createScaledBitmap(prev, (prev.width * scale).toInt(), (prev.height * scale).toInt(), true)
-                if (prev !== sized) prev.recycle()
-            }
-        }
-        val developed = render(sized, look)
-        sized.recycle()
+        val developed = render(src, look)
+        src.recycle()
         val graded = Frames.apply(developed, look.frame, frameNumber)
         if (graded !== developed) developed.recycle()
 
         val name = "3GS_${stamp()}.jpg"
         val tmp = File(context.cacheDir, name)
-        tmp.outputStream().use { graded.compress(Bitmap.CompressFormat.JPEG, look.jpegQuality, it) }
-        copyExif(exif, ExifInterface(tmp))
+        tmp.outputStream().use { graded.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        tagExif(ExifInterface(tmp))
         val thumbnail = Bitmap.createScaledBitmap(graded, 240, 240 * graded.height / graded.width, true)
         graded.recycle()
 
@@ -226,6 +250,22 @@ class PhotoProcessor(private val context: Context) {
         GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, max, 0)
         maxTexture = max[0]
         program = LookProgram(external = false)
+    }
+
+    private fun writeExif(raw: CameraController.RawShot, to: ExifInterface) {
+        val r = raw.result
+        val now = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date())
+        to.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, now)
+        to.setAttribute(ExifInterface.TAG_DATETIME, now)
+        to.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
+        to.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
+        r.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { to.setAttribute(ExifInterface.TAG_EXPOSURE_TIME, (it / 1e9).toString()) }
+        r.get(CaptureResult.SENSOR_SENSITIVITY)?.let { to.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, it.toString()) }
+        r.get(CaptureResult.LENS_APERTURE)?.let { to.setAttribute(ExifInterface.TAG_F_NUMBER, it.toString()) }
+        r.get(CaptureResult.LENS_FOCAL_LENGTH)?.let { to.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, "${(it * 1000).toInt()}/1000") }
+        to.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        to.setAttribute(ExifInterface.TAG_SOFTWARE, "3GS")
+        to.saveAttributes()
     }
 
     private fun copyExif(from: ExifInterface, to: ExifInterface) {

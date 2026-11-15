@@ -33,26 +33,15 @@ data class Look(
     val frame: FrameStyle = FrameStyle.NONE,
     /** Long side over short side the look always shoots at; null follows the 3:2 / 4:3 setting. */
     val ratio: Float? = null,
-    /** Blur radius as a fraction of frame height; imitates a soft, cheap lens. */
-    val softness: Float = 0f,
-    /** Crude unsharp mask on top of the softness: the halo look of early phone sharpening. */
-    val sharpen: Float = 0f,
-    /** Per-channel strength of the vignette; unequal values tint the corners. */
-    val vignetteTint: FloatArray = floatArrayOf(1f, 1f, 1f),
-    /** Detail is thrown away by scaling down to this long side before scaling back up. */
-    val detailLongSide: Int? = null,
-    /** Slow sensor: viewfinder capped near 15 fps (so longer exposures and motion blur) and shutter lag. */
-    val slowShutter: Boolean = false,
-    /** Saved photos are scaled down to this long side when set. */
-    val photoLongSide: Int? = null,
-    val jpegQuality: Int = 95,
-    /** Video short side and bitrate overrides, for deliberately low-fi clips. */
-    val videoShortSide: Int? = null,
-    val videoBitrate: Int? = null,
 )
 
 object Looks {
+    /** Order the looks had before they were saved by name; only for reading old settings. */
+    val legacyOrder = listOf("Noir", "Ember", "Tide", "Flash", "Film", "Polaroid", "Clean")
+
     val all = listOf(
+        // First on purpose: a tap on the filter name always comes back here.
+        Look(name = "Clean", swatch = intArrayOf()),
         Look(
             name = "Noir",
             swatch = intArrayOf(0xFFEDEDED.toInt(), 0xFF1A1A1A.toInt()),
@@ -149,33 +138,25 @@ object Looks {
             frame = FrameStyle.POLAROID,
             ratio = 1f,
         ),
-        // A 2009 phone camera, tuned against Emil's own 3GS photos: 3 MP, 4:3, warm, smooth and soft
-        // (heavy noise reduction, no crisp edges), highlights that blow out with a soft glow, loud
-        // colour, a laggy viewfinder and shutter lag. VGA-ish video at a starved bitrate.
+        // A bar terrace under sodium lamps: white balance handed back to the lamps, so skin and walls
+        // go amber and red, the dark falls away to warm black, and the lights bloom into the haze.
         Look(
-            name = "3GS",
-            swatch = intArrayOf(0xFFD9A35A.toInt()),
-            gain = floatArrayOf(1.2f, 1.15f, 1.0f),
-            saturation = 1.2f,
-            contrast = 0.45f,
-            shadowTint = floatArrayOf(0.006f, 0.008f, 0.0f),
-            highlightTint = floatArrayOf(0.03f, 0.015f, -0.03f),
-            fade = -0.02f,
-            halation = 0.12f,
-            vignette = 0.25f,
-            vignetteTint = floatArrayOf(1.0f, 0.85f, 1.05f),
-            grain = 0.025f,
-            grainSize = 3.0f,
-            grainChroma = 0.6f,
-            ratio = 4f / 3f,
-            softness = 0.0012f,
-            detailLongSide = 1400,
-            photoLongSide = 2048,
-            jpegQuality = 80,
-            slowShutter = true,
-            videoShortSide = 480,
-            videoBitrate = 2_000_000,
+            name = "Keva",
+            swatch = intArrayOf(0xFFE2761B.toInt()),
+            gain = floatArrayOf(1.04f, 0.69f, 0.40f),
+            saturation = 1.08f,
+            contrast = 0.8f,
+            shadowTint = floatArrayOf(0.015f, -0.004f, -0.01f),
+            highlightTint = floatArrayOf(0.03f, 0.02f, 0.02f),
+            fade = 0.008f,
+            highlightCap = 0.04f,
+            halation = 0.42f,
+            vignette = 0.36f,
+            grain = 0.07f,
+            grainSize = 1.7f,
+            grainChroma = 0.3f,
         ),
-        Look(name = "Clean", swatch = intArrayOf()),
     )
+
+    val clean get() = all.indexOfFirst { it.name == "Clean" }.coerceAtLeast(0)
 }

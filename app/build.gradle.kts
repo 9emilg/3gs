@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
@@ -11,8 +11,8 @@ android {
         applicationId = "com.emilgigov.threegs"
         minSdk = 30
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.4.2"
+        versionCode = 14
+        versionName = "0.6.0"
     }
 
     // Output file is 3GS-<version>.apk instead of app-debug.apk.

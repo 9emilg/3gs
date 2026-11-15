@@ -38,7 +38,6 @@ class VideoRecorder(
     private val orientationHint: Int,
     private val withAudio: Boolean,
     private val target: Uri?,
-    private val bitrate: Int? = null,
 ) {
     val inputSurface: Surface
     val uri: Uri
@@ -75,7 +74,7 @@ class VideoRecorder(
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             // Grain is detail the encoder cannot throw away cheaply; give it room.
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate ?: if (hevc) 30_000_000 else 40_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, if (hevc) 30_000_000 else 40_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
