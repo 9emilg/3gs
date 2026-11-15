@@ -27,6 +27,8 @@ object LockScreenShortcut {
             if (shortcut.optString("tag") != "CAMERA_CAPTURE" || shortcut.optString("targetPackage") == context.packageName) return
             shortcut.put("targetPackage", context.packageName)
             shortcut.put("targetClass", MainActivity::class.java.name)
+            // An overlay entry is used as stored; anything else is rebuilt from the camera app at boot.
+            shortcut.put("isOverlay", true)
             Settings.Secure.putString(context.contentResolver, KEY, shortcut.toString())
         } catch (e: Exception) {
             Log.w("3GS", "could not update the lock-screen shortcut", e)
