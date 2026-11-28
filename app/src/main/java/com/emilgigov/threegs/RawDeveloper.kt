@@ -162,7 +162,11 @@ class RawDeveloper {
         val byMean = solve(targetMean, false)
         val byHigh = solve(targetHigh, true)
         Log.i(TAG, "raw exposure: target mean %.3f high %.3f, gain by mean %.2f by high %.2f".format(targetMean, targetHigh, byMean, byHigh))
-        return minOf(byMean, byHigh)
+        // The camera's JPEG is tone-mapped locally: it holds a bright sky below white and lifts the
+        // rest. One global gain cannot do both, and letting the sky decide sank the whole frame into a
+        // dim grey with a muddy sky. Brightness follows the mean; the highlights may pull it down by at
+        // most a third of a stop, and the shoulder in the finish pass rolls the sky off to white.
+        return maxOf(minOf(byMean, byHigh), byMean * HIGHLIGHT_GIVE)
     }
 
     /** Mean and 95th percentile brightness (0..1, display space) of a JPEG. */
@@ -251,6 +255,8 @@ class RawDeveloper {
         private const val TAG = "3GS"
         private const val STAT_W = 256
         private const val STAT_H = 192
+        /** How far the highlights may pull the mean-matched gain down (0.8 = a third of a stop). */
+        private const val HIGHLIGHT_GIVE = 0.8f
 
         private const val VERTEX = """#version 300 es
 in vec2 aPos;
