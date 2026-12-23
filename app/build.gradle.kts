@@ -13,8 +13,8 @@ android {
         applicationId = "com.emilgigov.threegs"
         minSdk = 30
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.6.2"
+        versionCode = 17
+        versionName = "0.6.3"
     }
 
     // Output file is 3GS-<version>.apk instead of app-debug.apk.
@@ -56,4 +56,5 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

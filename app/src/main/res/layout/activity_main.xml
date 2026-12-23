@@ -44,6 +44,52 @@
             android:textSize="14sp" />
 
         <LinearLayout
+            android:id="@+id/qrPill"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="66dp"
+            android:alpha="0"
+            android:background="@drawable/qr_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="13dp"
+            android:paddingEnd="13dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_qr" />
+
+            <TextView
+                android:id="@+id/qrText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.02"
+                android:maxLines="1"
+                android:maxWidth="220dp"
+                android:textColor="@color/paper"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/qrArrow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="↗"
+                android:textColor="@color/amber"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/lensRow"
             android:layout_width="wrap_content"
             android:layout_height="38dp"

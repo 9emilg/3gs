@@ -51,6 +51,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
 
     private lateinit var camera: CameraController
     private lateinit var processor: PhotoProcessor
+    private lateinit var qrScanner: QrScanner
 
     private lateinit var viewfinder: ViewfinderView
     private lateinit var frame: FrameLayout
@@ -78,6 +79,12 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
     private lateinit var pro: ProPanel
     private lateinit var recTimer: TextView
     private lateinit var flip: View
+    private lateinit var qrPill: View
+    private lateinit var qrText: TextView
+    private lateinit var qrArrow: TextView
+    private var currentQr: QrScanner.Action? = null
+    private var lastHapticQrRaw: String? = null
+    private val hideQr = Runnable { dismissQr() }
     private var pickerDragging = false
     private var pickerHover = -1
 
@@ -191,6 +198,9 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         pro = ProPanel(this, proRow, dial, this)
         recTimer = findViewById(R.id.recTimer)
         flip = findViewById(R.id.flip)
+        qrPill = findViewById(R.id.qrPill)
+        qrText = findViewById(R.id.qrText)
+        qrArrow = findViewById(R.id.qrArrow)
 
         // Saved by name, so adding or reordering looks never changes which one is selected.
         val savedLook = prefs.getString("lookName", null) ?: Looks.legacyOrder.getOrNull(prefs.getInt("look", -1))
@@ -216,14 +226,28 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
 
         camera = CameraController(this, this)
         processor = PhotoProcessor(applicationContext)
+        qrScanner = QrScanner(applicationContext)
         camera.setFlash(flash)
         applyFormat()
         developSamples()
         camera.videoFps = fps
         viewfinder.look = Looks.all[lookIndex]
+        viewfinder.onQrFrame = { bitmap, done ->
+            qrScanner.analyze(bitmap, onResult = { action ->
+                if (action != null) runOnUiThread { onQrDetected(action) }
+            }, onDone = done)
+        }
         viewfinder.onSurfaceTexture = { st ->
             surfaceTexture = st
             startCamera()
+        }
+        qrPill.setOnClickListener { openCurrentQr() }
+        qrPill.setOnLongClickListener {
+            val action = currentQr ?: return@setOnLongClickListener false
+            qrPill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            QrScanner.copyToClipboard(this, action.rawValue)
+            showHud("Copied")
+            true
         }
 
         findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { _, insets ->
@@ -324,11 +348,13 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         orientation.enable()
         viewfinder.onResume()
         startCamera()
+        updateQrScanning()
     }
 
     override fun onPause() {
         if (recorder != null) stopRecording()
         resumed = false
+        updateQrScanning()
         orientation.disable()
         camera.close()
         viewfinder.onPause()
@@ -343,6 +369,8 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
     }
 
     override fun onDestroy() {
+        qrPill.removeCallbacks(hideQr)
+        qrScanner.close()
         camera.release()
         super.onDestroy()
     }
@@ -374,6 +402,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         }
         updateLensRow()
         updateCrop()
+        updateQrScanning()
         if (st != null) {
             switching = true
             camera.open(target, st, videoMode, lensZoom)
@@ -603,6 +632,10 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         (lensRow.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = dp(if (isPro) 68f else 16f).toInt()
         lensRow.requestLayout()
         lensRow.visibility = if (dialOpen) View.INVISIBLE else View.VISIBLE
+        (qrPill.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = dp(if (isPro) 118f else 66f).toInt()
+        qrPill.requestLayout()
+        if (dialOpen) dismissQr()
+        updateQrScanning()
     }
 
     private fun applyFormat() {
@@ -633,6 +666,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         shutter.isSelected = true
         shutter.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         setRecordingChrome(true)
+        updateQrScanning()
     }
 
     private fun stopRecording() {
@@ -646,6 +680,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         shutter.isEnabled = false
         shutter.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         setRecordingChrome(false)
+        updateQrScanning()
         val request = captureRequest
         viewfinder.stopRecording {
             Thread {
@@ -1098,7 +1133,7 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         animated.forEach { it.animate().rotation(next).setDuration(200).start() }
         for (i in 0 until lensRow.childCount) lensRow.getChildAt(i).animate().rotation(next).setDuration(200).start()
         // These also run alpha fades, so they turn immediately rather than sharing an animator.
-        listOf(hud, lookName, recTimer, evBar, lookPicker).forEach { it.rotation = next }
+        listOf(hud, lookName, recTimer, evBar, lookPicker, qrPill).forEach { it.rotation = next }
         dial.labelRotation = next
     }
 
@@ -1184,11 +1219,15 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
             lookPicker.visibility = View.VISIBLE
             lookPicker.animate().alpha(1f).setDuration(120).start()
         }
+        updateQrScanning()
     }
 
     private fun hidePicker() {
         pickerDragging = false
-        lookPicker.animate().alpha(0f).setDuration(120).withEndAction { lookPicker.visibility = View.GONE }.start()
+        lookPicker.animate().alpha(0f).setDuration(120).withEndAction {
+            lookPicker.visibility = View.GONE
+            updateQrScanning()
+        }.start()
     }
 
     /** Finger position in frame coordinates while holding: highlight the look underneath. */
@@ -1227,6 +1266,72 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         if (index != lookIndex) setLook(index) else highlightPicker(-1)
     }
 
+    // ---- QR scanner ----
+
+    private fun updateQrScanning() {
+        val active = resumed &&
+            !videoMode &&
+            recorder == null &&
+            captureRequest == null &&
+            lens?.front != true &&
+            lookPicker.visibility != View.VISIBLE &&
+            dial.visibility != View.VISIBLE
+        viewfinder.qrEnabled = active
+        if (!active) dismissQr()
+    }
+
+    private fun onQrDetected(action: QrScanner.Action) {
+        if (!viewfinder.qrEnabled) return
+        val changed = currentQr?.rawValue != action.rawValue
+        currentQr = action
+        qrText.text = action.label
+        qrArrow.text = if (action.kind == QrScanner.Kind.TEXT) "\u2398" else "\u2197"
+        qrPill.removeCallbacks(hideQr)
+        qrPill.postDelayed(hideQr, QR_HOLD_MS)
+        if (qrPill.visibility != View.VISIBLE) {
+            qrPill.alpha = 0f
+            qrPill.scaleX = 0.96f
+            qrPill.scaleY = 0.96f
+            qrPill.visibility = View.VISIBLE
+            qrPill.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).start()
+        } else {
+            qrPill.animate().cancel()
+            qrPill.alpha = 1f
+            qrPill.scaleX = 1f
+            qrPill.scaleY = 1f
+        }
+        if (changed && lastHapticQrRaw != action.rawValue) {
+            lastHapticQrRaw = action.rawValue
+            qrPill.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun dismissQr() {
+        qrPill.removeCallbacks(hideQr)
+        currentQr = null
+        lastHapticQrRaw = null
+        if (qrPill.visibility != View.VISIBLE) return
+        qrPill.animate().alpha(0f).setDuration(160).withEndAction {
+            if (currentQr == null) qrPill.visibility = View.GONE
+        }.start()
+    }
+
+    private fun openCurrentQr() {
+        val action = currentQr ?: return
+        qrPill.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        if (launchedLocked && action.kind != QrScanner.Kind.TEXT) {
+            getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() {
+                    launchedLocked = false
+                    setShowWhenLocked(false)
+                    QrScanner.execute(this@MainActivity, action)?.let { showHud(it) }
+                }
+            })
+            return
+        }
+        QrScanner.execute(this, action)?.let { showHud(it) }
+    }
+
     private fun showHud(text: String) {
         hud.text = text
         hud.animate().cancel()
@@ -1238,5 +1343,6 @@ class MainActivity : Activity(), CameraController.Listener, ProPanel.Listener {
         /** Tall enough for the filter name to stand on end when the phone is sideways. */
         private const val TOP_BAR_DP = 78f
         private const val TOP_BAR_MIN_DP = 40f
+        private const val QR_HOLD_MS = 1800L
     }
 }
